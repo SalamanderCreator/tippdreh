@@ -34,6 +34,8 @@ h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: v
 .hook { font-size: 21px; font-weight: 600; }
 .prompter { font-size: var(--pt, 24px); line-height: 1.4; }
 .prompter p { margin: 0 0 .55em; }
+.prompter .baustein { display: flex; gap: .45em; }
+.prompter .bs { flex: none; min-width: 1.9em; font-size: .6em; font-weight: 700; color: var(--gelb); padding-top: .35em; }
 .groesse { display:flex; gap:6px; }
 .shot { display:flex; gap:12px; align-items:flex-start; padding: 12px 4px; border-bottom: 1px solid var(--linie); cursor:pointer; }
 .shot:last-child { border-bottom: 0; }

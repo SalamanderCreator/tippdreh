@@ -176,6 +176,14 @@ function listeHtml() {
 }
 
 function saetze(text) { return (text || '').trim().split(/(?<=[.!?…])\s+/).filter(Boolean); }
+// Baukasten (16.12.): Zeilen „[A] …“ = ein Baustein je Zeile, mit Buchstaben davor; alles in einem Take sprechen
+function bausteine(text) { return (text || '').split('\n').map((z) => z.match(/^\[([A-Z]\d?)\]\s*(.*)$/)).filter(Boolean); }
+function prompterHtml(text) {
+  const b = bausteine(text);
+  if (b.length) return '<p class="gedimmt klein">Alles nacheinander in einem Take sprechen, kurze Pause zwischen den Bausteinen.</p>'
+    + b.map((m) => `<p class="baustein"><span class="bs">${esc(m[1])}</span>${esc(m[2])}</p>`).join('');
+  return saetze(text).map((x) => `<p>${esc(x)}</p>`).join('');
+}
 
 function tippHtml(id) {
   const t = tipp(id);
@@ -187,7 +195,7 @@ function tippHtml(id) {
     ${t.hook ? `<h2>Hook</h2><div class="hook">${esc(t.hook)}</div>` : ''}
     <h2 style="display:flex;align-items:center">Selfie-Text <span style="flex:1"></span>
       <span class="groesse"><button class="knopf leer klein" data-a="pt" data-d="-2">A−</button><button class="knopf leer klein" data-a="pt" data-d="2">A+</button></span></h2>
-    <div class="prompter" style="--pt:${D.pt}px">${t.text ? saetze(t.text).map((x) => `<p>${esc(x)}</p>`).join('') : '<p class="gedimmt">Noch kein Text.</p>'}</div>
+    <div class="prompter" style="--pt:${D.pt}px">${t.text ? prompterHtml(t.text) : '<p class="gedimmt">Noch kein Text.</p>'}</div>
     <h2>Drehliste${s.length ? ` (${[...h].filter((n) => s.some((x) => x.nr === n)).length}/${s.length})` : ''}</h2>
     <div class="karte" style="padding:2px 10px">${s.length ? s.map((x) => `<div class="shot ${h.has(x.nr) ? 'ok' : ''}" data-a="haken" data-nr="${x.nr}">
       <span class="box">${h.has(x.nr) ? '✓' : x.nr}</span><span class="was">${esc(x.text)}</span></div>`).join('') : '<p class="gedimmt">Keine Dreh-Shots.</p>'}</div>
