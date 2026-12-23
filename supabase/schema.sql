@@ -53,3 +53,28 @@ create policy tipps_eigene on tippdreh.tipps for all to authenticated
 drop policy if exists drehs_eigene on tippdreh.drehs;
 create policy drehs_eigene on tippdreh.drehs for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- 23.12.: Ideen und Textvorschläge (R6 + R3) am Handy bearbeiten
+alter table tippdreh.tipps add column if not exists felder jsonb not null default '{}';  -- bearbeitbare Felder
+alter table tippdreh.tipps add column if not exists meta jsonb not null default '{}';    -- Feldliste, Ziel, Freigabe
+
+-- Änderungen vom Handy (Feld bearbeitet, "_freigeben", "_neu"); das Programm holt sie ab und trägt abgeholt ein.
+create table if not exists tippdreh.aenderungen (
+  id uuid primary key,                      -- vom Handy erzeugt (offline möglich)
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  tipp_id text not null,
+  ziel text,                                -- idee / reel
+  feld text not null,
+  wert text,
+  vorher text,                              -- Wert, den das Handy vor der Änderung hatte (Konflikt erkennen)
+  zeit timestamptz not null default now(),
+  abgeholt timestamptz,
+  ergebnis text
+);
+create index if not exists aenderungen_offen on tippdreh.aenderungen(user_id, abgeholt);
+grant all on tippdreh.aenderungen to authenticated, service_role;
+alter table tippdreh.aenderungen enable row level security;
+drop policy if exists aenderungen_eigene on tippdreh.aenderungen;
+create policy aenderungen_eigene on tippdreh.aenderungen for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+notify pgrst, 'reload schema';

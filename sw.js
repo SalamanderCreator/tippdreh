@@ -1,5 +1,5 @@
 // Offline: App-Dateien aus dem Netz, ohne Netz aus dem Cache. Die Tipps selbst liegen im localStorage.
-const CACHE = 'tippdreh-v2';
+const CACHE = 'tippdreh-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.80.0/+esm';
 self.addEventListener('install', (e) => {
