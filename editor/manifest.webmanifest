@@ -1,0 +1,3 @@
+{"name": "Videoeditor", "short_name": "Videoeditor", "start_url": "./app", "scope": "./", "display": "standalone",
+ "background_color": "#15171a", "theme_color": "#15171a", "lang": "de",
+ "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
