@@ -4,6 +4,7 @@ import { varianten, beschreibung, captionFuer, shortFuer } from './varianten.js'
 import { tippsLesen, uebernehmen } from './tippdreh.js';
 import { ablegen, leeren, holen } from './ablage.js';
 import { planenZeigen } from './planen.js';
+import { packen } from './paket.js';
 
 const $ = (id) => document.getElementById(id), B = 1080, H = 1920, FPS = 30, ZOOM = 0.12, SHOT_MIN = 2, SHOT_MAX = 3.5, BITRATE = 8e6;
 const nr = (x, n = 1) => x.toFixed(n).replace('.', ',');
@@ -380,7 +381,9 @@ async function erstellen(liste) {                  // liste: Varianten, oder [nu
   const a0 = await akku(), t0 = performance.now(), tipp = $('tipp').value, titel = tipps.find((t) => t.id === tipp)?.titel || 'Reel'; let sek = 0, n = 0;
   try {
     await leeren().catch(() => {}); ergebnisseZeigen([]);
-    const fertig = [];
+    const fertig = [], art0 = art, clip = (c) => ({ name: c.name, groesse: c.datei.size, dauer: c.dauer, geaendert: c.datei.lastModified, breite: c.b || 0, hoehe: c.h || 0 });
+    // was der Laptop braucht, um das Reel mit demselben Schnitt zu kennen; Clip 0 ist die Selfie- bzw. Sprachaufnahme
+    const paket = { paket_id: crypto.randomUUID(), tipp_id: tipp, typ: art0, titel, erstellt: new Date().toISOString(), skript: $('skript').value, shotlist: $('liste').value, caption: $('caption').value, clips: [haupt, ...clips].map(clip) };
     for (const v of liste) {
       if (v) { variante(v); neuPlanen(); halt(); }
       $('schritt2').textContent = `${v ? `${v.name} (${n + 1} von ${liste.length})` : 'Video'} wird erstellt. Bitte den Bildschirm anlassen.`;
@@ -391,6 +394,9 @@ async function erstellen(liste) {                  // liste: Varianten, oder [nu
       const jetzt = wahl && { hook: wahl[0], vor: wahl[1], ende: wahl[3] };
       const kurz = shortFuer($('caption').value, hook, shorts.titel, shorts.text);
       const e = { id: crypto.randomUUID(), tipp, shortsTitel: kurz.titel, shortsText: kurz.text, name: v?.name || vListe.find((x) => jetzt && x.hook === jetzt.hook && x.vor === jetzt.vor && x.ende === jetzt.ende)?.name || 'Video', titel, text: jetzt ? beschreibung(jetzt) : '', laenge: plan.laenge,
+        paket, bausteine: jetzt, coverPlan: { text: $('coverText').value.trim(), lage: +$('coverLage').value, zeit: coverZeit ?? coverStandard() },
+        plan: { laenge: plan.laenge, untertitel, teile: plan.teile.map((p) => ({ ...p })), bloecke: plan.bloecke.map((b) => ({ von: b.von, bis: b.bis, worte: b.worte.map((w) => ({ ...w })) })),
+          plaetze: plan.plaetze.map((p) => ({ clip: p.clip + 1, start: p.start, laenge: p.laenge, ab: p.ab, zoom: p.zoom, text: p.text })) },
         blob, cover: await flaeche.convertToBlob({ type: 'image/jpeg', quality: 0.92 }), caption: captionFuer($('caption').value, hook) };
       sek += plan.laenge; n++; fertig.push(e);
       await ablegen(e).catch(() => {}); ergebnisseZeigen(fertig);
@@ -408,7 +414,7 @@ $('alle').onclick = () => erstellen(vListe); $('fertig').onclick = () => erstell
 // ---- Ergebnisse: speichern, teilen, Caption kopieren
 let adressen = [], letzteListe = [];
 function ergebnisseZeigen(liste) {
-  letzteListe = liste; $('planen').hidden = true;
+  letzteListe = liste; $('planen').hidden = true; laptopZeigen(liste);
   adressen.forEach((u) => URL.revokeObjectURL(u)); adressen = [];
   const url = (b) => { const u = URL.createObjectURL(b); adressen.push(u); return u; }, el = (tag, o = {}, ...k) => { const e = Object.assign(document.createElement(tag), o); e.append(...k); return e; };
   const laden = (u, name) => { const a = el('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); };
@@ -424,6 +430,23 @@ function ergebnisseZeigen(liste) {
     return el('article', { className: 'video' }, el('h3', { textContent: `${e.name}, ${nr(e.laenge)} s` }), el('p', { className: 'leise', textContent: e.text }),
       el('div', { className: 'bilder' }, el('video', { src: v, poster: c, controls: true, playsInline: true, preload: 'none' }), el('img', { src: c, alt: 'Thumbnail' })), knoepfe, ...(e.caption ? [el('pre', { textContent: e.caption })] : []));
   }));
+}
+// ---- Paket für den Laptop: landet unter „Downloads“, das Programm holt es per Kabel oder WLAN
+function laptopZeigen(liste) {
+  const l = liste.filter((e) => e.plan), da = l.length && haupt && l[0].paket.clips.length === clips.length + 1 && l[0].paket.clips[0].name === haupt.name && l[0].paket.clips[0].groesse === haupt.datei.size;
+  $('laptop').hidden = !l.length; if (!l.length) return;
+  $('mitClipsZeile').hidden = !da; if (!da) $('mitClips').checked = false;
+  const quellen = () => (da ? [haupt, ...clips].map((c) => ($('mitClips').checked || !c.bild ? c.datei : null)) : []);   // reine Tonaufnahmen gibt es nur auf dem Handy: immer mitnehmen
+  const info = () => { $('laptopInfo').textContent = `Eine Datei mit ${mb(l.reduce((a, e) => a + e.blob.size + e.cover.size, 0) + quellen().reduce((a, f) => a + (f?.size || 0), 0))}. Sie liegt danach unter „Downloads“ auf dem Handy.`; };
+  $('mitClips').onchange = info; info();
+  $('laptopLos').onclick = async () => {
+    $('laptopLos').disabled = true;
+    try {
+      const p = await packen(l, quellen(), (x) => { $('laptopInfo').textContent = `Wird gepackt: ${Math.round(100 * x)} %`; }), u = URL.createObjectURL(p.blob), a = Object.assign(document.createElement('a'), { href: u, download: p.name });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 600e3);
+      $('laptopInfo').textContent = `Gespeichert als ${p.name}. Am Laptop in der Ideenliste auf „Reels vom Handy holen“ klicken.`;
+    } catch (e) { $('laptopInfo').textContent = e.message; } finally { $('laptopLos').disabled = false; }
+  };
 }
 holen().then((l) => { if (!l?.length) return; $('letzte').hidden = false; $('letzteAuf').onclick = () => { ergebnisseZeigen(l); planenZeigen(l); $('ergebnis').scrollIntoView(); }; });
 

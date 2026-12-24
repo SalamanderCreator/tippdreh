@@ -47,3 +47,4 @@ input[type=text]{width:100%;min-height:46px;background:var(--karte);border:1px s
 input[type=datetime-local]{width:100%;min-height:46px;background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px 12px;margin-top:4px}
 .auftrag{border-top:1px solid var(--linie);margin-top:10px;padding-top:4px}.auftrag.fehler b,.auftrag.pruefen b{color:var(--rot)}.auftrag.fertig b{color:var(--gruen)}.auftrag.entfallen{opacity:.6}
 .freigabe{border-top:1px solid var(--linie);margin-top:12px}.freigabe input:not([type=checkbox]){background:var(--bg)}.haken{display:flex;align-items:center;gap:10px;min-height:44px}.haken input{width:22px;height:22px;accent-color:var(--gelb)}
+#laptopLos{width:100%}
