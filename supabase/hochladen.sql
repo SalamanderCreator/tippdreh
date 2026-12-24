@@ -41,6 +41,7 @@ alter table tippdreh.videos add column if not exists quelle text not null defaul
 alter table tippdreh.videos add column if not exists kennung text not null default '';      -- Reel im Programm
 alter table tippdreh.videos add column if not exists hinweis text not null default '';      -- Auswertung des Programms
 alter table tippdreh.videos add column if not exists shorts_tags text not null default '';
+alter table tippdreh.videos add column if not exists nur_reel boolean not null default false;      -- R2: nie als Short
 alter table tippdreh.videos add column if not exists groesse bigint;
 alter table tippdreh.videos add column if not exists weg boolean not null default false;    -- am Laptop erledigt oder verworfen
 create unique index if not exists videos_eine_freigabe on tippdreh.videos(user_id, tipp_id) where freigegeben_am is not null and tipp_id <> '';
@@ -122,9 +123,9 @@ begin
   if u is null or not tippdreh.ist_besitzer() then raise exception 'Dieses Konto darf nichts hochladen.'; end if;
   if k = '' or z is null or coalesce(p->>'media_id', '') = '' then raise exception 'Angaben zum Testreel fehlen.'; end if;
   if coalesce(p->>'video_pfad', '') not like u::text || '/%' or (p->>'cover_pfad') not like u::text || '/%' then raise exception 'Die Videodatei fehlt.'; end if;
-  insert into tippdreh.videos(id, user_id, quelle, kennung, tipp_id, titel, variante, beschreibung, laenge, video_pfad, cover_pfad, groesse, caption, shorts_titel, shorts_text, shorts_tags)
+  insert into tippdreh.videos(id, user_id, quelle, kennung, tipp_id, titel, variante, beschreibung, laenge, video_pfad, cover_pfad, groesse, caption, shorts_titel, shorts_text, shorts_tags, nur_reel)
     values (v, u, 'laptop', k, 'laptop:' || k, coalesce(p->>'titel', ''), coalesce(p->>'variante', ''), coalesce(p->>'beschreibung', ''), (p->>'laenge')::real,
-            p->>'video_pfad', p->>'cover_pfad', (p->>'groesse')::bigint, coalesce(p->>'caption', ''), coalesce(p->>'shorts_titel', ''), coalesce(p->>'shorts_text', ''), coalesce(p->>'shorts_tags', ''))
+            p->>'video_pfad', p->>'cover_pfad', (p->>'groesse')::bigint, coalesce(p->>'caption', ''), coalesce(p->>'shorts_titel', ''), coalesce(p->>'shorts_text', ''), coalesce(p->>'shorts_tags', ''), coalesce((p->>'nur_reel')::boolean, false))
     on conflict (id) do nothing;
   if not found then return; end if;
   insert into tippdreh.uploads(user_id, video_id, art, termin, status, extern_id, link, veroeffentlicht_am, naechster)
@@ -167,6 +168,7 @@ begin
     raise exception 'Für diesen Tipp ist schon eine andere Variante freigegeben.'; end if;
   if short_termin is not null and length(trim(coalesce(s_titel, v.shorts_titel))) not between 1 and 100 then
     raise exception 'Der Shorts-Titel braucht 1 bis 100 Zeichen.'; end if;
+  if short_termin is not null and v.nur_reel then raise exception 'Dieses Reel ist nur für Instagram.'; end if;
   if short_termin is not null and v.laenge > 180 then raise exception 'Für ein Short ist das Video zu lang (höchstens 3 Minuten).'; end if;
   if v.quelle = 'laptop' then
     insert into tippdreh.anspruch(user_id, kennung, art, wer)

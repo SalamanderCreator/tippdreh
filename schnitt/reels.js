@@ -36,7 +36,7 @@ function auftrag(a) {
   if (r.children.length) z.append(r);
   return z;
 }
-const frei = (v) => ['reel', 'short'].filter((x) => !v.uploads.some((a) => a.art === x && a.status !== 'entfallen') && !vomLaptop.has(`${v.kennung} ${x}`) && !(x === 'short' && v.laenge > 180));
+const frei = (v) => ['reel', 'short'].filter((x) => !v.uploads.some((a) => a.art === x && a.status !== 'entfallen') && !vomLaptop.has(`${v.kennung} ${x}`) && !(x === 'short' && (v.nur_reel || v.laenge > 180)));
 function video(v) {                                 // erst auf Tippen laden: das kostet Datenvolumen
   const b = el('button', { textContent: 'Video abspielen' });
   b.onclick = async () => {
