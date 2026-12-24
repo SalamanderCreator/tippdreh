@@ -48,3 +48,4 @@ input[type=datetime-local]{width:100%;min-height:46px;background:var(--karte);bo
 .auftrag{border-top:1px solid var(--linie);margin-top:10px;padding-top:4px}.auftrag.fehler b,.auftrag.pruefen b{color:var(--rot)}.auftrag.fertig b{color:var(--gruen)}.auftrag.entfallen{opacity:.6}
 .freigabe{border-top:1px solid var(--linie);margin-top:12px}.freigabe input:not([type=checkbox]){background:var(--bg)}.haken{display:flex;align-items:center;gap:10px;min-height:44px}.haken input{width:22px;height:22px;accent-color:var(--gelb)}
 #laptopLos{width:100%}
+.video .film video{aspect-ratio:9/16;max-height:70vh;object-fit:contain}

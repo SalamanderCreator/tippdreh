@@ -1,9 +1,10 @@
 // Testreels ansehen, freigeben (normales Reel + YouTube-Short) oder absagen
-import { liste, rufen, NichtEingerichtet } from './wolke.js';
+import { liste, ansprueche, abspielen, rufen, NichtEingerichtet } from './wolke.js';
 import { alsFeld } from './planen.js';
 const $ = (id) => document.getElementById(id), el = (tag, o = {}, ...k) => { const e = Object.assign(document.createElement(tag), o); e.append(...k.filter((x) => x !== null && x !== undefined)); return e; };
 const zeit = (t) => new Date(t).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 const NAME = { test: 'Testreel', reel: 'Instagram-Reel', short: 'YouTube-Short' }, zahl = (x, n = 0) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n });
+let vomLaptop = new Set();                         // „Kennung art“, was das Programm am Laptop selbst veröffentlicht
 let offen = null;                                   // Video, dessen Freigabe gerade ausgefüllt wird
 
 function standText(a) {
@@ -35,9 +36,18 @@ function auftrag(a) {
   if (r.children.length) z.append(r);
   return z;
 }
+const frei = (v) => ['reel', 'short'].filter((x) => !v.uploads.some((a) => a.art === x && a.status !== 'entfallen') && !vomLaptop.has(`${v.kennung} ${x}`) && !(x === 'short' && v.laenge > 180));
+function video(v) {                                 // erst auf Tippen laden: das kostet Datenvolumen
+  const b = el('button', { textContent: 'Video abspielen' });
+  b.onclick = async () => {
+    b.disabled = true;
+    try { const f = el('video', { src: await abspielen(v.video_pfad), controls: true, playsInline: true, autoplay: true }); b.replaceWith(f); } catch (e) { b.disabled = false; b.textContent = e.message; }
+  };
+  return el('div', { className: 'reihe film' }, b);
+}
 function freigabe(v) {
   const m = new Date(); m.setDate(m.getDate() + 1); m.setHours(18, 0, 0, 0);
-  const da = (art) => v.uploads.some((a) => a.art === art && a.status !== 'entfallen'), ziele = ['reel', 'short'].filter((x) => !da(x));
+  const ziele = frei(v);
   const wahl = Object.fromEntries(ziele.map((x) => [x, el('input', { type: 'checkbox', checked: true })])), wann = Object.fromEntries(ziele.map((x) => [x, el('input', { type: 'datetime-local', value: alsFeld(m) })]));
   const titel = el('input', { type: 'text', maxLength: 100, value: v.shorts_titel }), info = el('p', { className: 'leise', role: 'status' }), los = el('button', { className: 'haupt', textContent: 'Freigeben' }), nein = el('button', { textContent: 'Doch nicht' });
   let sicher = false; const zurueck = () => { sicher = false; los.textContent = 'Freigeben'; info.textContent = ''; };
@@ -56,20 +66,23 @@ function freigabe(v) {
 }
 function karte(v, vergeben) {
   const test = v.uploads.find((a) => a.art === 'test'), rest = ['reel', 'short'].map((x) => v.uploads.find((a) => a.art === x)).filter(Boolean);
-  const k = el('article', { className: 'video' }, el('h3', { textContent: `${v.titel} ${v.variante}`.trim() }), v.beschreibung ? el('p', { className: 'leise', textContent: v.beschreibung }) : null, ...[test, ...rest].filter(Boolean).map(auftrag));
-  const offeneZiele = ['reel', 'short'].some((x) => !v.uploads.some((a) => a.art === x && a.status !== 'entfallen'));
-  if (test?.status === 'fertig' && offeneZiele && v.video_pfad && !(vergeben && !v.freigegeben_am)) {
+  const k = el('article', { className: 'video' }, el('h3', { textContent: v.quelle === 'laptop' && v.variante ? `${v.titel}, Variante ${v.variante}` : `${v.titel} ${v.variante}`.trim() }), v.beschreibung ? el('p', { className: 'leise', textContent: v.beschreibung }) : null,
+    v.hinweis ? el('p', { textContent: v.hinweis }) : null, v.video_pfad ? video(v) : null, ...[test, ...rest].filter(Boolean).map(auftrag));
+  if (v.quelle === 'laptop') for (const x of ['reel', 'short']) if (vomLaptop.has(`${v.kennung} ${x}`)) k.append(el('p', { className: 'leise', textContent: `${NAME[x]}: hat schon der Laptop übernommen.` }));
+  const ziele = frei(v);
+  if (test?.status === 'fertig' && ziele.length && v.video_pfad && !v.weg && !(vergeben && !v.freigegeben_am)) {
     if (offen === v.id) k.append(freigabe(v));
-    else { const b = el('button', { className: 'haupt', textContent: v.freigegeben_am ? 'Noch etwas freigeben' : 'Als Reel und Short freigeben' }); b.onclick = () => { offen = v.id; laden(); }; k.append(b); }
+    else { const b = el('button', { className: 'haupt', textContent: v.freigegeben_am ? 'Noch etwas freigeben' : ziele.length === 2 ? 'Als Reel und Short freigeben' : `Als ${NAME[ziele[0]]} freigeben` }); b.onclick = () => { offen = v.id; laden(); }; k.append(b); }
   }
   return k;
 }
 async function laden() {
   try {
-    const l = await liste();
+    const [l, an] = await Promise.all([liste(), ansprueche()]);
+    vomLaptop = new Set(an.filter((x) => x.wer === 'laptop').map((x) => `${x.kennung} ${x.art}`));
     const vergeben = new Set(l.filter((v) => v.freigegeben_am && v.tipp_id).map((v) => v.tipp_id));
     $('reels').replaceChildren(...l.map((v) => karte(v, vergeben.has(v.tipp_id))));
-    $('stand').textContent = l.length ? 'Schau dir die Testreels an und gib die beste Variante frei. Ohne deine Freigabe kommt kein normales Reel und kein Short.' : 'Noch nichts eingeplant. Fertige Videos planst du beim Schneiden ein.';
+    $('stand').textContent = l.length ? 'Schau dir die Testreels an und gib die beste Variante frei. Von hier geht nur raus, was du freigibst.' : 'Noch nichts da. Fertige Videos vom Handy planst du beim Schneiden ein. Testreels vom Laptop erscheinen hier, sobald sie online sind und der Laptop sie abgelegt hat.';
   } catch (e) { $('stand').textContent = e instanceof NichtEingerichtet ? 'Das Hochladen ist noch nicht eingerichtet.' : e.message; }
 }
 laden();

@@ -1,4 +1,4 @@
-# Hochladen vom Handy einrichten
+# Hochladen und Freigeben am Handy einrichten
 
 Einmal am Rechner, dauert etwa 15 Minuten. Vorher wird nichts hochgeladen, das Schneiden am Handy geht auch ohne.
 Die Zugänge trägst du selbst in Supabase ein. Sie stehen nie in der App und nie in diesem Repository. Bitte auch nicht in einen Chat kopieren.
@@ -21,9 +21,15 @@ Die Zugänge trägst du selbst in Supabase ein. Sie stehen nie in der App und ni
 ## Ablauf
 
 - Fertige Videos am Handy als Testreels einplanen. Sie liegen dann in einem nicht öffentlichen Zwischenspeicher, und der Server veröffentlicht sie zum Termin.
-- Unter „Hochgeladene Reels“ stehen Link und Werte. Erst nach „Freigeben“ und einem zweiten Tippen kommen normales Reel und Short.
+- Testreels, die das Programm am Laptop veröffentlicht, legt es danach von selbst dort ab (Programm offen, Internet an). Danach kann der Laptop aus sein.
+- Unter Schnitt → „Testreels ansehen und freigeben“ stehen Video, Link und Werte. Erst nach „Freigeben“ und einem zweiten Tippen kommen normales Reel und Short.
 - Ist unklar, ob etwas online ging, wird nichts wiederholt. Dann steht dort „bitte nachsehen“.
-- Dateien werden 21 Tage nach dem Hochladen gelöscht, wenn kein Auftrag mehr offen ist.
+- Der Laptop wertet seine Tests weiter wie bisher aus. Reel und Short bekommt jeweils der, der zuerst dran ist, Handy oder Laptop. Der andere lässt es dann bleiben.
+- Dateien werden gelöscht, sobald Reel und Short draußen sind, spätestens nach 21 Tagen. Der Laptop hört bei 650 MB auf, neue abzulegen. Der Gratis-Tarif hat 1 GB.
+
+## Wenn du es schon einmal eingerichtet hast
+
+Nach einer Änderung Schritt 1 und 2 mit dem neuen Inhalt wiederholen. Die Zugänge bleiben.
 
 ## Ausschalten
 

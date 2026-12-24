@@ -36,6 +36,13 @@ create table if not exists tippdreh.videos (
   freigegeben_am timestamptz,
   angelegt timestamptz not null default now()
 );
+-- Testreels, die das Programm am Laptop veröffentlicht hat (Datei und Texte legt es hier ab, damit die Freigabe ohne Laptop geht)
+alter table tippdreh.videos add column if not exists quelle text not null default 'handy';
+alter table tippdreh.videos add column if not exists kennung text not null default '';      -- Reel im Programm
+alter table tippdreh.videos add column if not exists hinweis text not null default '';      -- Auswertung des Programms
+alter table tippdreh.videos add column if not exists shorts_tags text not null default '';
+alter table tippdreh.videos add column if not exists groesse bigint;
+alter table tippdreh.videos add column if not exists weg boolean not null default false;    -- am Laptop erledigt oder verworfen
 create unique index if not exists videos_eine_freigabe on tippdreh.videos(user_id, tipp_id) where freigegeben_am is not null and tipp_id <> '';
 
 create table if not exists tippdreh.uploads (
@@ -60,10 +67,23 @@ create table if not exists tippdreh.uploads (
 );
 create index if not exists uploads_faellig on tippdreh.uploads(naechster) where naechster is not null;
 
+-- Wer veröffentlicht ein Laptop-Reel für alle: der Erste bekommt es, der andere lässt es bleiben. Wird nie zurückgegeben.
+create table if not exists tippdreh.anspruch (
+  user_id uuid not null references auth.users on delete cascade,
+  kennung text not null,
+  art text not null check (art in ('reel', 'short')),
+  wer text not null check (wer in ('handy', 'laptop')),
+  zeit timestamptz not null default now(),
+  primary key (user_id, kennung, art)
+);
+
 -- Die App darf lesen; ändern geht nur über die Funktionen unten.
-revoke all on tippdreh.videos, tippdreh.uploads from anon, authenticated;
-grant select on tippdreh.videos, tippdreh.uploads to authenticated;
-grant all on tippdreh.videos, tippdreh.uploads to service_role;
+revoke all on tippdreh.videos, tippdreh.uploads, tippdreh.anspruch from anon, authenticated;
+grant select on tippdreh.videos, tippdreh.uploads, tippdreh.anspruch to authenticated;
+grant all on tippdreh.videos, tippdreh.uploads, tippdreh.anspruch to service_role;
+alter table tippdreh.anspruch enable row level security;
+drop policy if exists anspruch_lesen on tippdreh.anspruch;
+create policy anspruch_lesen on tippdreh.anspruch for select to authenticated using (user_id = auth.uid());
 alter table tippdreh.videos enable row level security;
 alter table tippdreh.uploads enable row level security;
 drop policy if exists videos_lesen on tippdreh.videos;
@@ -95,6 +115,41 @@ begin
   return v;
 end $$;
 
+-- Laptop: ein schon veröffentlichtes Testreel ablegen. Es entsteht nur der erledigte Test-Eintrag, kein Auftrag zum Veröffentlichen.
+create or replace function tippdreh.laptop_ablegen(p jsonb) returns void language plpgsql security definer set search_path = '' as $$
+declare u uuid := auth.uid(); v uuid := (p->>'id')::uuid; k text := coalesce(p->>'kennung', ''); z timestamptz := (p->>'veroeffentlicht')::timestamptz;
+begin
+  if u is null or not tippdreh.ist_besitzer() then raise exception 'Dieses Konto darf nichts hochladen.'; end if;
+  if k = '' or z is null or coalesce(p->>'media_id', '') = '' then raise exception 'Angaben zum Testreel fehlen.'; end if;
+  if coalesce(p->>'video_pfad', '') not like u::text || '/%' or (p->>'cover_pfad') not like u::text || '/%' then raise exception 'Die Videodatei fehlt.'; end if;
+  insert into tippdreh.videos(id, user_id, quelle, kennung, tipp_id, titel, variante, beschreibung, laenge, video_pfad, cover_pfad, groesse, caption, shorts_titel, shorts_text, shorts_tags)
+    values (v, u, 'laptop', k, 'laptop:' || k, coalesce(p->>'titel', ''), coalesce(p->>'variante', ''), coalesce(p->>'beschreibung', ''), (p->>'laenge')::real,
+            p->>'video_pfad', p->>'cover_pfad', (p->>'groesse')::bigint, coalesce(p->>'caption', ''), coalesce(p->>'shorts_titel', ''), coalesce(p->>'shorts_text', ''), coalesce(p->>'shorts_tags', ''))
+    on conflict (id) do nothing;
+  if not found then return; end if;
+  insert into tippdreh.uploads(user_id, video_id, art, termin, status, extern_id, link, veroeffentlicht_am, naechster)
+    values (u, v, 'test', z, 'fertig', p->>'media_id', p->>'permalink', z, now());      -- der Server holt ab jetzt die Werte
+end $$;
+
+-- Laptop: Stand eines Reels nachtragen. vergeben = was das Programm schon selbst übernommen hat
+create or replace function tippdreh.laptop_melden(reel text, hinweise jsonb, vergeben text[], erledigt boolean) returns void language plpgsql security definer set search_path = '' as $$
+declare u uuid := auth.uid();
+begin
+  if u is null or not tippdreh.ist_besitzer() then raise exception 'Dieses Konto darf nichts hochladen.'; end if;
+  insert into tippdreh.anspruch(user_id, kennung, art, wer) select u, reel, x, 'laptop' from unnest(vergeben) x on conflict do nothing;
+  update tippdreh.videos set hinweis = coalesce(hinweise->>variante, hinweis), weg = erledigt where user_id = u and quelle = 'laptop' and kennung = reel;
+end $$;
+
+-- Laptop: vor jedem Veröffentlichen fragen. Antwort „laptop“ = darf, „handy“ = am Handy schon freigegeben
+create or replace function tippdreh.laptop_anspruch(reel text, was text) returns text language plpgsql security definer set search_path = '' as $$
+declare u uuid := auth.uid(); w text;
+begin
+  if u is null or not tippdreh.ist_besitzer() then raise exception 'Dieses Konto darf nichts hochladen.'; end if;
+  insert into tippdreh.anspruch(user_id, kennung, art, wer) values (u, reel, was, 'laptop') on conflict do nothing;
+  select wer into w from tippdreh.anspruch where user_id = u and kennung = reel and art = was;
+  return w;
+end $$;
+
 -- Freigabe nach dem Test: normales Reel und/oder Short. Ohne diesen Schritt gibt es dafür keinen Auftrag.
 create or replace function tippdreh.freigeben(video uuid, reel_termin timestamptz, short_termin timestamptz, s_titel text default null) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -105,12 +160,22 @@ begin
   if not found then raise exception 'Das Video gibt es nicht mehr.'; end if;
   if not exists (select 1 from tippdreh.uploads x where x.video_id = v.id and x.art = 'test' and x.status = 'fertig') then
     raise exception 'Das Testreel ist noch nicht veröffentlicht.'; end if;
+  if v.weg then raise exception 'Dieses Reel ist am Laptop schon erledigt oder verworfen.'; end if;
   if v.video_pfad is null then raise exception 'Die Videodatei wurde schon aufgeräumt.'; end if;
   if reel_termin is null and short_termin is null then raise exception 'Bitte Reel oder Short auswählen.'; end if;
   if v.tipp_id <> '' and exists (select 1 from tippdreh.videos x where x.user_id = u and x.tipp_id = v.tipp_id and x.id <> v.id and x.freigegeben_am is not null) then
     raise exception 'Für diesen Tipp ist schon eine andere Variante freigegeben.'; end if;
   if short_termin is not null and length(trim(coalesce(s_titel, v.shorts_titel))) not between 1 and 100 then
     raise exception 'Der Shorts-Titel braucht 1 bis 100 Zeichen.'; end if;
+  if short_termin is not null and v.laenge > 180 then raise exception 'Für ein Short ist das Video zu lang (höchstens 3 Minuten).'; end if;
+  if v.quelle = 'laptop' then
+    insert into tippdreh.anspruch(user_id, kennung, art, wer)
+      select u, v.kennung, w.art, 'handy' from (values ('reel', reel_termin), ('short', short_termin)) w(art, termin) where w.termin is not null
+      on conflict do nothing;
+    select x.art into a from tippdreh.anspruch x where x.user_id = u and x.kennung = v.kennung and x.wer = 'laptop'
+      and ((x.art = 'reel' and reel_termin is not null) or (x.art = 'short' and short_termin is not null)) limit 1;
+    if found then raise exception '% übernimmt schon der Laptop.', case a.art when 'reel' then 'Das Instagram-Reel' else 'Das YouTube-Short' end; end if;
+  end if;
   update tippdreh.videos set freigegeben_am = coalesce(freigegeben_am, now()), shorts_titel = coalesce(trim(s_titel), shorts_titel) where id = v.id;
   for a in select * from (values ('reel', reel_termin), ('short', short_termin)) w(art, termin) where w.termin is not null loop
     insert into tippdreh.uploads(user_id, video_id, art, termin, naechster) values (u, v.id, a.art, a.termin, tippdreh.vorlauf(a.art, a.termin))
@@ -154,7 +219,8 @@ create or replace function tippdreh.auftrag_holen() returns setof tippdreh.uploa
       order by (a.status = 'fertig'), a.termin limit 1 for update skip locked) returning * $$;
 
 revoke all on all functions in schema tippdreh from public, anon, authenticated;
-grant execute on function tippdreh.ist_besitzer(), tippdreh.test_planen(jsonb), tippdreh.freigeben(uuid, timestamptz, timestamptz, text),
+grant execute on function tippdreh.ist_besitzer(), tippdreh.test_planen(jsonb), tippdreh.laptop_ablegen(jsonb),
+  tippdreh.laptop_melden(text, jsonb, text[], boolean), tippdreh.laptop_anspruch(text, text), tippdreh.freigeben(uuid, timestamptz, timestamptz, text),
   tippdreh.absagen(uuid), tippdreh.nochmal(uuid, timestamptz), tippdreh.ist_online(uuid) to authenticated;
 grant execute on all functions in schema tippdreh to service_role;
 

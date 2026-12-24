@@ -124,7 +124,8 @@ export function maschine({ env, hole = fetch, jetzt = () => Date.now() }) {
     const n = jetzt(), t = Date.parse(a.termin);
     if (a.status === 'geplant') {
       const auth = { authorization: `Bearer ${await ytZugang()}` }, d = await datei(v.video_pfad), spaeter = t > n + 5 * MIN;
-      const tags = [...new Set((v.shorts_text.match(/#[\p{L}\d_]+/gu) || []).map((x) => x.slice(1)).filter((x) => x.toLowerCase() !== 'shorts'))].slice(0, 25);
+      const eigene = (v.shorts_tags || '').split(',').map((x) => x.trim()).filter(Boolean);      // vom Laptop fertig mitgeschickt
+      const tags = eigene.length ? eigene : [...new Set((v.shorts_text.match(/#[\p{L}\d_]+/gu) || []).map((x) => x.slice(1)).filter((x) => x.toLowerCase() !== 'shorts'))].slice(0, 25);
       const r = await hole('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false', {
         method: 'POST', headers: { ...auth, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': 'video/mp4', 'x-upload-content-length': String(d.length) },
         body: JSON.stringify({ snippet: { title: v.shorts_titel, description: v.shorts_text, tags, categoryId: '19', defaultLanguage: 'de', defaultAudioLanguage: 'de' },
@@ -179,20 +180,26 @@ export function maschine({ env, hole = fetch, jetzt = () => Date.now() }) {
       return weiter(a, text);
     }
   }
-  async function aufraeumen() {                  // Dateien nach 21 Tagen löschen, wenn kein Auftrag mehr offen ist
-    const alt = await db('GET', `videos?video_pfad=not.is.null&angelegt=lt.${iso(jetzt() - 21 * TAG)}&select=id,video_pfad,cover_pfad,uploads(status)`);
-    for (const v of alt.filter((x) => x.uploads.every((u) => ['fertig', 'entfallen'].includes(u.status)))) {
+  // Dateien löschen, sobald sie niemand mehr braucht: Reel und Short sind raus, eine andere Variante hat gewonnen,
+  // am Laptop erledigt oder 21 Tage alt. Nie, solange ein Auftrag offen ist.
+  async function aufraeumen() {
+    const alle = await db('GET', 'videos?video_pfad=not.is.null&select=id,tipp_id,angelegt,weg,video_pfad,cover_pfad,uploads(art,status)');
+    const raus = (x) => x.uploads.filter((u) => u.art !== 'test' && u.status === 'fertig').length;
+    const unnoetig = (x) => x.weg || raus(x) === 2 || Date.parse(x.angelegt) < jetzt() - 21 * TAG || (x.tipp_id && !raus(x) && alle.some((y) => y.tipp_id === x.tipp_id && raus(y)));
+    for (const v of alle.filter((x) => unnoetig(x) && x.uploads.every((u) => ['fertig', 'entfallen'].includes(u.status)))) {
       const r = await speicher(`object/${EIMER}`, { method: 'DELETE', body: JSON.stringify({ prefixes: [v.video_pfad, v.cover_pfad].filter(Boolean) }), headers: { 'content-type': 'application/json' } });
       if (r.ok) await db('PATCH', `videos?id=eq.${v.id}`, { video_pfad: null, cover_pfad: null });
     }
   }
   async function takt() {
-    const start = jetzt(); let n = 0;
+    const start = jetzt(); let n = 0, raus = false;
     while (jetzt() - start < 50e3 && n < 20) {   // die Funktion darf 150 Sekunden laufen; ein Short-Upload muss noch hineinpassen
       const a = (await db('POST', 'rpc/auftrag_holen', {}))[0]; if (!a) break;
+      const vorher = a.status;
       await schritt(a); n++;
+      if (a.art !== 'test' && a.status === 'fertig' && vorher !== 'fertig') raus = true;
     }
-    if (!n) await aufraeumen();
+    if (!n || raus) await aufraeumen();
     return n;
   }
   const erlaubt = async (wort) => !!wort && (await db('GET', 'intern?name=eq.takt&select=wert'))[0]?.wert === wort;

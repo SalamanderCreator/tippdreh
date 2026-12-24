@@ -19,6 +19,8 @@ function pruefe({ data, error }) {
 export class NichtEingerichtet extends Error { constructor() { super('Das Hochladen ist noch nicht eingerichtet.'); } }
 
 export const liste = async () => { await verbinden(); return pruefe(await sb.from('videos').select('*, uploads(*)').order('angelegt', { ascending: false }).limit(60)); };
+export const ansprueche = async () => { await verbinden(); return pruefe(await sb.from('anspruch').select('kennung, art, wer')); };
+export async function abspielen(pfad) { await verbinden(); return pruefe(await sb.storage.from(EIMER).createSignedUrl(pfad, 3600)).signedUrl; }
 export const rufen = async (name, p) => { await verbinden(); return pruefe(await sb.rpc(name, p)); };
 // Steht der Tipp im Programm noch offen? null = kein Tipp oder unbekannt
 export async function tippOffen(id) { if (!id) return null; await verbinden(); const l = pruefe(await sb.from('tipps').select('aktiv').eq('id', id)); return l.length ? l[0].aktiv : null; }
