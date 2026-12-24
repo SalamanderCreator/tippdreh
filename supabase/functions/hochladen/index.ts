@@ -203,7 +203,19 @@ export function maschine({ env, hole = fetch, jetzt = () => Date.now() }) {
     return n;
   }
   const erlaubt = async (wort) => !!wort && (await db('GET', 'intern?name=eq.takt&select=wert'))[0]?.wert === wort;
-  return { takt, schritt, erlaubt };
+  // Nur nachsehen, ob die Zugänge gelten (anmelden und lesen). Veröffentlicht nichts, gibt keine Zugangsdaten zurück.
+  async function pruefen() {
+    const versuch = (f) => f().then(() => 'ok', (e) => String(e?.message || e).slice(0, 200));
+    return {
+      instagram: await versuch(() => ig('GET', 'me/content_publishing_limit', { fields: 'quota_usage' })),
+      youtube: await versuch(async () => {
+        const r = await hole('https://oauth2.googleapis.com/tokeninfo', { method: 'POST', body: new URLSearchParams({ access_token: await ytZugang() }) });
+        const j = await r.json();
+        if (!/auth\/youtube(\.upload|\.force-ssl)?(\s|$)/.test(j.scope || '')) throw new Error('Dem YouTube-Zugang fehlt das Recht zum Hochladen.');
+      }),
+    };
+  }
+  return { takt, schritt, erlaubt, pruefen };
 }
 
 if (globalThis.Deno?.serve) {
@@ -211,6 +223,7 @@ if (globalThis.Deno?.serve) {
     const m = maschine({ env: (k) => (Deno.env.get(k) || '').trim() });
     try {
       if (!await m.erlaubt(anfrage.headers.get('x-takt'))) return new Response('Nein', { status: 403 });
+      if (anfrage.headers.get('x-pruefen')) return Response.json(await m.pruefen());
       return Response.json({ erledigt: await m.takt() });
     } catch (e) { console.error(String(e?.message || e)); return new Response('Fehler', { status: 500 }); }
   });
