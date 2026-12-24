@@ -5,7 +5,7 @@ let sb = null;
 export async function verbinden() {
   if (!sb) {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.80.0/+esm');
-    sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { db: { schema: 'tippdreh' }, auth: { persistSession: true, detectSessionInUrl: false, flowType: 'implicit', storageKey: 'td-auth' } });
+    sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { db: { schema: 'tippdreh' }, auth: { persistSession: true, detectSessionInUrl: false, flowType: 'implicit', storageKey: TD.AUTH, storage: TD.speicher } });
   }
   const { data } = await sb.auth.getSession(), nutzer = data.session?.user;
   if (!nutzer) throw new Error('Bitte melde dich zuerst in Tippdreh an.');

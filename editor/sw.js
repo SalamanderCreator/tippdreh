@@ -1,14 +1,15 @@
 "use strict";
 // Leitet alle Anfragen der Oberfläche (/api/…, /static/…) als Auftrag über Supabase an den Laptop.
-importScripts("config.js", "speicher.js");
-const PAKET = "fern-paket", BILDER = "fern-bilder", HUELLE = "fern-huelle-1";
+importScripts("../zugang.js");
+const FERN = TD, Meldung = TD.Meldung, sitzung = TD.sitzung;
+const PAKET = "fern-paket", BILDER = "fern-bilder", HUELLE = "fern-huelle-2";
 const BASIS = new URL(self.registration.scope).pathname;
-const HUELLE_DATEIEN = ["./", "index.html", "config.js", "speicher.js", "start.js", "manifest.webmanifest", "icon.png"];
+const APP = new URL("../", self.registration.scope).pathname;      // die ganze App: Leiste und Anmeldung liegen eine Ebene höher
+const HUELLE_DATEIEN = ["./", "index.html", "start.js", "manifest.webmanifest", "../zugang.js", "../leiste.js", "../icon.svg"];
 const NICHT_DA_S = 20;                       // so lange darf der Laptop brauchen, einen Auftrag anzunehmen
 const LANG_S = 280;                          // danach gibt das Handy auf (Rechnen läuft am Laptop weiter)
 const schlaf = (ms) => new Promise(ok => setTimeout(ok, ms));
 const jsonAntwort = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
-class Meldung extends Error { constructor(text, status) { super(text); this.status = status; } }
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(HUELLE).then(c => c.addAll(HUELLE_DATEIEN)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
@@ -16,28 +17,13 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
-// ------------------------------------------------------------ Anmeldung
+// ------------------------------------------------------------ Datenbank (Anmeldung: ../zugang.js)
 
-let erneuern = null;
-async function sitzung() {
-  const s = await fernDb.lesen("sitzung");
-  if (!s) throw new Meldung("Nicht angemeldet.", 401);
-  if (s.bis > Date.now()) return s;
-  erneuern = erneuern || (async () => {
-    const r = await fetch(`${FERN.url}/auth/v1/token?grant_type=refresh_token`, { method: "POST", headers: { apikey: FERN.key, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh }) });
-    if (r.status >= 400 && r.status < 500) throw new Meldung("Anmeldung abgelaufen.", 401);
-    if (!r.ok) throw new Meldung("Anmeldung gerade nicht möglich.", 503);
-    const d = await r.json(), neu = { access: d.access_token, refresh: d.refresh_token, bis: Date.now() + (d.expires_in - 120) * 1000, nutzer: d.user.id };
-    await fernDb.schreiben("sitzung", neu);
-    return neu;
-  })().finally(() => { erneuern = null; });
-  return erneuern;
-}
 async function sb(methode, pfad, daten, kopf = {}) {
   const s = await sitzung();
   let r;
   try {
-    r = await fetch(FERN.url + pfad, { method: methode, body: daten, headers: { apikey: FERN.key, Authorization: `Bearer ${s.access}`,
+    r = await fetch(FERN.url + pfad, { method: methode, body: daten, headers: { apikey: FERN.key, Authorization: `Bearer ${s.access_token}`,
       [methode === "GET" ? "Accept-Profile" : "Content-Profile"]: FERN.schema, ...kopf } });
   } catch (e) { throw new Meldung("Kein Internet.", 503); }
   if (!r.ok) throw new Meldung(`Datenbank: ${r.status} ${(await r.text()).slice(0, 200)}`, 502);
@@ -55,7 +41,7 @@ function b64(puffer) {
 async function auftrag(methode, pfad, art, inhalt) {
   const id = crypto.randomUUID(), a = { id, methode, pfad, art: art || null, rumpf: null, ablage: null };
   if (inhalt && inhalt.byteLength > 200000) {
-    a.ablage = `${(await sitzung()).nutzer}/rein/${id}`;
+    a.ablage = `${(await sitzung()).user.id}/rein/${id}`;
     await sb("POST", `/storage/v1/object/fern/${a.ablage}`, inhalt, { "Content-Type": "application/octet-stream" });
   } else if (inhalt && inhalt.byteLength) a.rumpf = b64(inhalt);
   return new Promise((ok, nein) => {
@@ -129,16 +115,20 @@ function paketHolen() {
   })().finally(() => { holt = null; });
   return holt;
 }
+let geprueft = 0;                            // eben schon beim Übergang geprüft → beim Öffnen nicht noch einmal
 async function app(laden) {
   const alt = await paketVersion();
-  let fehler = null;
-  try {
-    await sitzung();
-    const s = await Promise.race([sb("GET", "/rest/v1/fern_stand?select=version").then(r => r.json()), schlaf(4000).then(() => null)]);
-    if (!alt || (s && s[0] && s[0].version && s[0].version !== alt)) await paketHolen();
-  } catch (e) { fehler = e; }
-  if (fehler && (fehler.status === 401 || !alt)) return laden ? jsonAntwort({ fehler: fehler.message }, fehler.status || 500) : Response.redirect(self.registration.scope, 302);
-  if (laden) return jsonAntwort({ ok: true });
+  let fehler = null, laptop = null;
+  if (laden || !alt || Date.now() - geprueft > 30000) {
+    try {
+      laptop = await Promise.race([TD.laptop(), schlaf(6000).then(() => { throw new Meldung("Kein Internet.", 503); })]);
+      if (laptop.da && laptop.version !== alt) await paketHolen();
+      geprueft = Date.now();
+    } catch (e) { fehler = e; }
+  }
+  const paket = !!await paketVersion();
+  if (laden) return jsonAntwort({ paket, laptop, status: fehler?.status, netz: fehler?.message !== "Kein Internet.", fehler: fehler?.message });
+  if ((fehler && fehler.status === 401) || !paket) return Response.redirect(self.registration.scope, 302);
   const r = await (await caches.open(PAKET)).match(seite());
   return new Response(r.body, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
@@ -170,7 +160,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
   if (url.pathname === BASIS + "app") { e.respondWith(app(url.searchParams.has("laden"))); return; }
-  if (url.pathname.startsWith(BASIS)) {
+  if (url.pathname.startsWith(APP)) {
     e.respondWith(fetch(e.request, { cache: "no-cache" }).then(r => { if (r.ok && e.request.method === "GET") { const k = r.clone(); caches.open(HUELLE).then(c => c.put(url.origin + url.pathname, k)); } return r; })
       .catch(() => caches.match(url.origin + url.pathname).then(r => r || Response.error())));
     return;

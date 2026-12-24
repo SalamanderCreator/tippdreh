@@ -1,51 +1,37 @@
-"use strict";
-// Anmeldung mit E-Mail-Code (dasselbe Konto wie Tippdreh), danach zeigt „app“ die Oberfläche vom Laptop.
+'use strict';
+// Übergang zur Oberfläche vom Laptop („app“): Anmeldung aus Tippdreh nehmen, prüfen, ob der Laptop da ist, öffnen.
 const $ = (id) => document.getElementById(id);
-const zeig = (t, fehler) => { $("text").textContent = t; $("text").className = fehler ? "fehler" : ""; };
-const auth = async (pfad, d) => {
-  const r = await fetch(`${FERN.url}/auth/v1/${pfad}`, { method: "POST", headers: { apikey: FERN.key, "Content-Type": "application/json" }, body: JSON.stringify(d) });
-  const a = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(a.msg || a.error_description || a.message || `Fehler ${r.status}`);
-  return a;
-};
-const form = (knopf, opt, tun) => {
-  $("f").hidden = false; $("ok").textContent = knopf; $("feld").value = "";
-  Object.assign($("feld"), { type: "text", inputMode: "text", placeholder: "" }, opt); $("feld").focus();
-  $("f").onsubmit = async (ev) => {
-    ev.preventDefault(); $("ok").disabled = true;
-    try { await tun($("feld").value.trim()); } catch (e) { zeig(e.message, true); }
-    $("ok").disabled = false;
-  };
-};
-function anmelden() {
-  zeig("Melde dich mit derselben E-Mail an wie bei Tippdreh. Du bekommst einen Code.");
-  form("Code schicken", { type: "email", inputMode: "email", placeholder: "E-Mail" }, async (email) => {
-    await auth("otp", { email, create_user: false });
-    zeig(`Code aus der E-Mail an ${email} eingeben:`);
-    form("Anmelden", { inputMode: "numeric", placeholder: "Code" }, async (token) => {
-      const d = await auth("verify", { type: "email", email, token });
-      await fernDb.schreiben("sitzung", { access: d.access_token, refresh: d.refresh_token, bis: Date.now() + (d.expires_in - 120) * 1000, nutzer: d.user.id });
-      $("f").hidden = true; los();
-    });
-  });
-}
+const ZU = { video: '#video', reels: '#reels', mehr: '#mehr' };
+const zu = new URLSearchParams(location.search).get('zu') || 'video';
+document.querySelector(`#navi a[data-k="${zu in ZU ? zu : 'video'}"]`)?.classList.add('an');
+const zeig = (titel, text, nochmal, trotzdem) => { $('titel').textContent = titel; $('text').textContent = text; $('nochmal').hidden = !nochmal; $('trotzdem').hidden = !trotzdem; };
+const oeffnen = () => location.replace('app' + (ZU[zu] || '#video'));
+const OHNE = 'Tipps, Drehen und der Schnitt am Handy gehen auch ohne Laptop.';
 async function los() {
-  zeig("Oberfläche wird vom Laptop geholt …");
-  $("nochmal").hidden = $("abmelden").hidden = true;
-  const r = await fetch("app?laden=1");
-  const a = await r.json().catch(() => ({ fehler: "Keine Antwort. Lade die Seite bitte neu." }));
-  if (r.ok) { location.replace("app"); return; }
-  if (r.status === 401) { await fernDb.loeschen("sitzung"); anmelden(); return; }
-  zeig(a.fehler, true); $("nochmal").hidden = $("abmelden").hidden = false;
+  zeig('Laptop', 'Wird verbunden …');
+  const r = await fetch('app?laden=1');
+  const a = await r.json().catch(() => ({ fehler: 'Keine Antwort. Lade die Seite bitte neu.' }));
+  if (a.status === 401) { sessionStorage.setItem('td-weiter', zu); location.replace('../#/anmelden'); return; }
+  if (a.netz === false) { zeig('Kein Internet', `Für Videos und Reels vom Laptop brauchst du Empfang. ${OHNE}`, true); return; }
+  if (a.laptop && !a.laptop.da) {
+    const g = a.laptop.gesehen && new Date(a.laptop.gesehen).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+    zeig('Laptop nicht erreichbar', `Schalte ihn ein und öffne den Videoeditor.${g ? ` Zuletzt war er am ${g} Uhr da.` : ''}\n\n${OHNE}`, true, a.paket);
+    return;
+  }
+  if (a.fehler) { zeig('Das hat nicht geklappt', a.fehler, true, a.paket); return; }
+  oeffnen();
 }
-$("nochmal").onclick = los;
-$("abmelden").onclick = async () => { await fernDb.loeschen("sitzung"); $("nochmal").hidden = $("abmelden").hidden = true; anmelden(); };
+$('nochmal').onclick = () => los().catch(fehler); $('trotzdem').onclick = oeffnen;
+const fehler = (e) => zeig('Das hat nicht geklappt', e.message, true);
 (async () => {
-  if (!("serviceWorker" in navigator)) { zeig("Bitte in Chrome öffnen (nicht im privaten Modus).", true); return; }
-  await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+  if (!('serviceWorker' in navigator)) { zeig('Laptop', 'Bitte in Chrome öffnen, nicht im privaten Modus.'); return; }
+  const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+  // neue Fassung erst fertig einrichten lassen (z. B. nach dem Zusammenlegen der Apps)
+  const neu = reg.installing || reg.waiting;
+  if (neu) await new Promise((ok) => { neu.addEventListener('statechange', () => { if (['activated', 'redundant'].includes(neu.state)) ok(); }); setTimeout(ok, 6000); });
   await navigator.serviceWorker.ready;
-  if (!navigator.serviceWorker.controller || !navigator.serviceWorker.controller.scriptURL.endsWith(new URL("sw.js", location.href).pathname))
-    await new Promise(ok => { navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true }); setTimeout(ok, 3000); });
-  if (new URLSearchParams(location.search).has("abmelden")) { await fernDb.loeschen("sitzung"); history.replaceState(null, "", "./"); }
-  if (await fernDb.lesen("sitzung")) los(); else anmelden();
-})().catch(e => zeig(e.message, true));
+  const eigener = () => navigator.serviceWorker.controller?.scriptURL.endsWith(new URL('sw.js', location.href).pathname);
+  if (!eigener()) await new Promise((ok) => { navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }); setTimeout(ok, 3000); });
+  await TD.speicher.getItem(TD.AUTH);              // vorhandene Anmeldung für den Service Worker bereitlegen
+  await los();
+})().catch(fehler);

@@ -36,7 +36,7 @@ progress{width:100%;height:10px;accent-color:var(--gelb)}
 #saetze em{display:block;font-style:normal;font-size:14px;color:var(--gelb)}#saetze em.rot{color:var(--rot)}
 #vFertig{width:100%;max-height:60vh;background:#000;border-radius:14px;margin-top:12px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--karte);border-radius:12px;padding:12px;font:14px/1.5 ui-monospace,monospace;margin:6px 0}
-#fehler{position:sticky;bottom:12px;background:#5b1d20;border:1px solid var(--rot);border-radius:12px;padding:12px}
+#fehler{position:sticky;bottom:calc(var(--navi,0px) + 12px);background:#5b1d20;border:1px solid var(--rot);border-radius:12px;padding:12px}
 header{display:flex;align-items:center;gap:12px}header a{color:inherit;text-decoration:none;font-size:24px;width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--linie);border-radius:12px;flex:none}header h1{margin:0}
 input[type=text]{width:100%;min-height:46px;background:var(--karte);border:1px solid var(--linie);border-radius:12px;padding:8px 12px}input[type=range]{width:100%}
 .eng{gap:6px}.eng button{padding:4px}#letzteAuf{width:100%}

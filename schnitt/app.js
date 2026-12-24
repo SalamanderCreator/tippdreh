@@ -450,6 +450,11 @@ function laptopZeigen(liste) {
 }
 holen().then((l) => { if (!l?.length) return; $('letzte').hidden = false; $('letzteAuf').onclick = () => { ergebnisseZeigen(l); planenZeigen(l); $('ergebnis').scrollIntoView(); }; });
 
+// Leiste unten: vor dem Wechseln fragen, solange ein Schnitt offen ist (die Clips müssten sonst neu ausgewählt werden)
+TD.offen = () => !$('schnitt').hidden || !$('fortschritt').hidden;
+TD.offenText = 'Dein angefangener Schnitt geht dabei verloren. Trotzdem wechseln?';
+document.querySelector('header a').addEventListener('click', (e) => { if (TD.offen() && !confirm(TD.offenText)) e.preventDefault(); });
+
 // Aufruf aus Tippdreh: schnitt/#idee12
 tippNehmen(decodeURIComponent(location.hash.slice(1)));
 addEventListener('hashchange', () => tippNehmen(decodeURIComponent(location.hash.slice(1))));

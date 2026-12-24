@@ -41,8 +41,8 @@ async function verbinden() {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.80.0/+esm');
     sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       db: { schema: 'tippdreh' },
-      // eigener Speicherschlüssel: andere Apps unter derselben github.io-Adresse haben ihre eigene Anmeldung
-      auth: { persistSession: true, detectSessionInUrl: true, flowType: 'implicit', storageKey: 'td-auth' },
+      // Anmeldung für die ganze App, auch für die Seiten vom Laptop (zugang.js); eigener Speicherschlüssel: andere Apps unter derselben github.io-Adresse haben ihre eigene Anmeldung
+      auth: { persistSession: true, detectSessionInUrl: true, flowType: 'implicit', storageKey: TD.AUTH, storage: TD.speicher },
     });
     const { data } = await sb.auth.getSession();
     nutzer = data.session?.user || null;
@@ -472,8 +472,11 @@ function anmeldenBinden() {
       }
       const { data } = await sb.auth.getSession();
       nutzer = data.session?.user || null;
+      const weiter = sessionStorage.getItem('td-weiter');     // kam von Videos/Reels/Mehr
+      sessionStorage.removeItem('td-weiter');
       location.hash = '#/';
       await abgleichen();
+      if (nutzer && weiter) location.href = 'editor/?zu=' + encodeURIComponent(weiter);
     } catch (err) { meldung(err.message || String(err), 5000); }
     finally { knopf.disabled = false; }
   };

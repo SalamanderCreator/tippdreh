@@ -49,13 +49,13 @@ a.knopf { text-decoration: none; color: inherit; display: inline-block; }
 .shot.ok .was { color: var(--gedimmt); text-decoration: line-through; }
 .archiv { color: var(--gedimmt); font-size: 15px; }
 .archiv li { margin: 4px 0; }
-.leiste { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: rgba(17,20,24,.96); border-top: 1px solid var(--linie); padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+.leiste { position: fixed; left: 0; right: 0; bottom: var(--navi, 0px); z-index: 10; background: rgba(17,20,24,.96); border-top: 1px solid var(--linie); padding: 12px 14px; }
 .leiste .innen { max-width: 720px; margin: 0 auto; display:flex; gap: 10px; align-items:center; }
 .leiste .uhr { font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 700; color: var(--rot); min-width: 74px; }
 .punkt { display:inline-block; width:10px; height:10px; border-radius:50%; background: var(--rot); margin-right:6px; animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: .2; } }
 .drehs { font-size: 15px; }
 .drehs li { margin: 4px 0; }
-.meldung { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; z-index: 20; max-width: 90vw; }
+.meldung { position: fixed; left: 50%; bottom: calc(var(--navi, 0px) + 80px); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; z-index: 20; max-width: 90vw; }
 form.anmelden { max-width: 380px; margin: 12vh auto 0; display:grid; gap: 12px; }
 a { color: var(--blau); }
