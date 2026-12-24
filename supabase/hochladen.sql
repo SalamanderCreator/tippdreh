@@ -41,7 +41,7 @@ alter table tippdreh.videos add column if not exists quelle text not null defaul
 alter table tippdreh.videos add column if not exists kennung text not null default '';      -- Reel im Programm
 alter table tippdreh.videos add column if not exists hinweis text not null default '';      -- Auswertung des Programms
 alter table tippdreh.videos add column if not exists shorts_tags text not null default '';
-alter table tippdreh.videos add column if not exists nur_reel boolean not null default false;      -- R2: nie als Short
+alter table tippdreh.videos add column if not exists nur_reel boolean not null default false;      -- wird seit 24.12. nicht mehr gesetzt
 alter table tippdreh.videos add column if not exists groesse bigint;
 alter table tippdreh.videos add column if not exists weg boolean not null default false;    -- am Laptop erledigt oder verworfen
 create unique index if not exists videos_eine_freigabe on tippdreh.videos(user_id, tipp_id) where freigegeben_am is not null and tipp_id <> '';
@@ -220,11 +220,16 @@ create or replace function tippdreh.auftrag_holen() returns setof tippdreh.uploa
       and a.user_id::text = (select wert from tippdreh.intern where name = 'besitzer')
       order by (a.status = 'fertig'), a.termin limit 1 for update skip locked) returning * $$;
 
-revoke all on all functions in schema tippdreh from public, anon, authenticated;
+-- Nur die eigenen Funktionen: im selben Schema liegen auch welche vom Videoeditor (fern_…)
+revoke all on function tippdreh.ist_besitzer(), tippdreh.vorlauf(text, timestamptz), tippdreh.test_planen(jsonb), tippdreh.laptop_ablegen(jsonb),
+  tippdreh.laptop_melden(text, jsonb, text[], boolean), tippdreh.laptop_anspruch(text, text), tippdreh.freigeben(uuid, timestamptz, timestamptz, text),
+  tippdreh.absagen(uuid), tippdreh.nochmal(uuid, timestamptz), tippdreh.ist_online(uuid), tippdreh.auftrag_holen() from public, anon, authenticated;
 grant execute on function tippdreh.ist_besitzer(), tippdreh.test_planen(jsonb), tippdreh.laptop_ablegen(jsonb),
   tippdreh.laptop_melden(text, jsonb, text[], boolean), tippdreh.laptop_anspruch(text, text), tippdreh.freigeben(uuid, timestamptz, timestamptz, text),
   tippdreh.absagen(uuid), tippdreh.nochmal(uuid, timestamptz), tippdreh.ist_online(uuid) to authenticated;
-grant execute on all functions in schema tippdreh to service_role;
+grant execute on function tippdreh.ist_besitzer(), tippdreh.vorlauf(text, timestamptz), tippdreh.test_planen(jsonb), tippdreh.laptop_ablegen(jsonb),
+  tippdreh.laptop_melden(text, jsonb, text[], boolean), tippdreh.laptop_anspruch(text, text), tippdreh.freigeben(uuid, timestamptz, timestamptz, text),
+  tippdreh.absagen(uuid), tippdreh.nochmal(uuid, timestamptz), tippdreh.ist_online(uuid), tippdreh.auftrag_holen() to service_role;
 
 -- Zwischenspeicher für die Videos: nicht öffentlich, höchstens 50 MB je Datei (Grenze im Gratis-Tarif)
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
