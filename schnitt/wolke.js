@@ -8,7 +8,7 @@ export async function verbinden() {
     sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { db: { schema: 'tippdreh' }, auth: { persistSession: true, detectSessionInUrl: false, flowType: 'implicit', storageKey: TD.AUTH, storage: TD.speicher } });
   }
   const { data } = await sb.auth.getSession(), nutzer = data.session?.user;
-  if (!nutzer) throw new Error('Bitte melde dich zuerst in Tippdreh an.');
+  if (!nutzer) throw new Error('Bitte melde dich zuerst unter „Tipps“ an.');
   return nutzer;
 }
 function pruefe({ data, error }) {

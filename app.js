@@ -365,7 +365,7 @@ function neuHtml() {
 }
 
 function anmeldenHtml() {
-  return `<form class="anmelden" id="anmelden"><h1 style="margin:0">Tippdreh</h1>
+  return `<form class="anmelden" id="anmelden"><h1 style="margin:0">Videoeditor</h1>
     <p class="gedimmt" style="margin:0">Mit derselben E-Mail wie in der Haushaltskasse anmelden.</p>
     <input type="email" id="email" placeholder="E-Mail" required value="${esc(D.email || '')}" autocomplete="email">
     <div id="schritt2" hidden><input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Code aus der E-Mail"></div>

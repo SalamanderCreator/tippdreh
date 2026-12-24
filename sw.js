@@ -1,6 +1,6 @@
 // Offline: App-Dateien aus dem Netz, ohne Netz aus dem Cache. Die Tipps selbst liegen im localStorage.
-const CACHE = 'tippdreh-v4';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'zugang.js', 'leiste.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
+const CACHE = 'tippdreh-v5';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'zugang.js', 'leiste.js', 'manifest.webmanifest', 'icon.svg', 'videoeditor-192.png',
   ...['', 'index.html', 'reels.html', 'style.css', 'app.js', 'ausrichten.js', 'sprache.js', 'varianten.js', 'tippdreh.js', 'ablage.js', 'planen.js', 'paket.js', 'wolke.js', 'reels.js'].map((x) => 'schnitt/' + x)];
 const LIB = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.80.0/+esm', 'https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs'];
 self.addEventListener('install', (e) => {

@@ -1,4 +1,4 @@
-# 🎬 Tippdreh
+# 🎬 Videoeditor am Handy (Projekt tippdreh)
 
 Handy-App zum Drehen von Tipp-Reels unterwegs: Hook, Selfie-Text (Teleprompter) und Drehliste der offenen Tipps aus dem
 Videobearbeitungsprogramm, Shots abhaken, je Tipp „Aufnahme starten“ … „Fertig“. Das Programm ordnet beim Übertragen
