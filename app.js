@@ -324,6 +324,7 @@ function tippHtml(id) {
   return kopf(t.titel || id, true) + `
     ${bearb ? `<div style="display:flex;gap:8px;margin:4px 0 6px"><span class="marke">${esc(t.status || 'Idee')}</span><span style="flex:1"></span>
       <a class="knopf" href="#/bearbeiten/${encodeURIComponent(id)}">✎ Bearbeiten${t.meta.freigebbar ? ' / Freigeben' : ''}</a></div>` : ''}
+    ${t.text ? `<a class="knopf" style="display:inline-block;margin:4px 0 6px" href="schnitt/#${encodeURIComponent(id)}">✂ Reel schneiden</a>` : ''}
     ${t.hook ? `<h2>Hook</h2><div class="hook">${esc(t.hook)}</div>` : ''}
     <h2 style="display:flex;align-items:center">${r6 ? 'Selfie-Text' : 'Text zum Einsprechen'} <span style="flex:1"></span>
       <span class="groesse"><button class="knopf leer klein" data-a="pt" data-d="-2">A−</button><button class="knopf leer klein" data-a="pt" data-d="2">A+</button></span></h2>

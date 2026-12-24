@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel schneiden</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#111418">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header><a href="../" aria-label="Zurück zu Tippdreh">←</a><h1>Reel schneiden <small>Test</small></h1></header>
+
+<section id="eingabe">
+  <p><a class="wieKnopf" href="reels.html">Hochgeladene Reels ansehen und freigeben</a></p>
+  <div id="letzte" hidden><button id="letzteAuf">Zuletzt erstellte Videos ansehen</button></div>
+  <div id="tippWahl"><label for="tipp">Tipp aus Tippdreh</label><select id="tipp"></select></div>
+  <div class="art" role="group" aria-label="Reel-Art">
+    <button id="artR6" class="an" aria-pressed="true">Wandertipp (R6)</button>
+    <button id="artR3" aria-pressed="false">Text über Clips (R3)</button>
+  </div>
+  <label class="datei" for="haupt"><b id="hauptTitel">Selfie-Aufnahme</b><span id="hauptInfo">Ein Clip mit deinem ganzen Text</span><input type="file" id="haupt" accept="video/*,audio/*"></label>
+  <label class="datei" for="shots"><b id="shotsTitel">Zeige-Clips</b><span id="shotsInfo">Alle Clips der Shotlist auf einmal auswählen</span><input type="file" id="shots" accept="video/*" multiple></label>
+  <label for="skript">Gesprochener Text</label>
+  <textarea id="skript" rows="6" placeholder="Text aus Tippdreh einfügen, gern mit [A], [B], [X], [Z] am Zeilenanfang"></textarea>
+  <label for="liste">Shotlist, eine Zeile je Clip <i>(kann leer bleiben)</i></label>
+  <textarea id="liste" rows="4" placeholder="Kugel in der Hand – zu „diese Korkkugel“"></textarea>
+  <label for="caption">Caption mit Hashtags <i>(kann leer bleiben)</i></label>
+  <textarea id="caption" rows="4"></textarea>
+  <button id="los" class="haupt">Erstschnitt machen</button>
+  <p class="leise" id="losHinweis">Beim ersten Mal lädt die Seite einmalig rund 150 MB. Mach das am besten im WLAN. Deine Videos bleiben auf dem Handy.</p>
+  <div id="fortschritt" hidden><p id="schritt" role="status"></p><progress id="balken" max="1" value="0"></progress></div>
+</section>
+
+<section id="schnitt" hidden>
+  <div id="buehne">
+    <video id="vHaupt" playsinline preload="auto"></video>
+    <video id="vA" class="ueber" playsinline muted preload="auto"></video>
+    <video id="vB" class="ueber" playsinline muted preload="auto"></video>
+    <p id="ut"></p>
+    <button id="spiel" aria-label="Abspielen"></button>
+  </div>
+  <div id="leiste"><div id="spur"></div><i id="kopf"></i></div>
+  <p id="zeit" class="leise"></p>
+
+  <div id="platz" hidden>
+    <h2 id="platzTitel"></h2>
+    <label for="schieber">Ausschnitt verschieben</label>
+    <div class="fein"><button id="zurueck" aria-label="0,2 Sekunden früher">−</button><input type="range" id="schieber" min="0" step="0.05"><button id="vor" aria-label="0,2 Sekunden später">+</button></div>
+    <p id="schieberInfo" class="leise"></p>
+    <div class="reihe"><button id="zoom" aria-pressed="false">Zoom</button><button id="platzSpiel">Stelle abspielen</button></div>
+    <label for="clipWahl">Clip an diesem Platz</label>
+    <select id="clipWahl"></select>
+  </div>
+
+  <div id="bausteine" hidden>
+    <h2>Variante</h2>
+    <div id="vKnoepfe" class="reihe eng"></div>
+    <div class="reihe"><select id="bsHook" aria-label="Hook"></select><select id="bsVor" aria-label="Vorstellung"></select><select id="bsEnde" aria-label="Schluss"></select></div>
+  </div>
+
+  <h2>Gefundene Sätze</h2>
+  <p class="leise">Antippen nimmt einen Satz heraus oder wieder hinein.</p>
+  <div id="saetze"></div>
+
+  <h2>Thumbnail</h2>
+  <div id="coverBereich"><canvas id="cover" width="1080" height="1920" role="img" aria-label="Vorschau des Thumbnails"></canvas><div>
+    <label for="coverText">Text, 2 bis 4 Wörter</label><input id="coverText" type="text" maxlength="60">
+    <label for="coverLage">Textlage</label><select id="coverLage"><option value="0">Oben</option><option value="1" selected>Mitte</option><option value="2">Unten</option></select>
+    <label for="coverZeit">Bild aus dem Reel</label><input id="coverZeit" type="range" min="0" step="0.1">
+  </div></div>
+
+  <div class="reihe"><button id="utAn" class="an" aria-pressed="true">Untertitel</button><button id="neu">Zurück zur Auswahl</button></div>
+  <button id="alle" class="haupt">Alle Varianten erstellen</button>
+  <button id="fertig" class="haupt">Video erstellen</button>
+  <div id="fortschritt2" hidden><p id="schritt2" role="status"></p><progress id="balken2" max="1" value="0"></progress><button id="abbrechen">Abbrechen</button></div>
+  <h2>Messwerte</h2>
+  <pre id="mess"></pre>
+  <button id="kopieren">Messwerte kopieren</button>
+</section>
+<section id="ergebnis" hidden>
+  <h2>Fertige Videos</h2>
+  <div id="videos"></div>
+  <div id="planen" hidden>
+    <h2>Als Testreels hochladen</h2>
+    <div id="planListe"></div>
+    <p id="planInfo" class="leise" role="status"></p>
+    <button id="planLos" class="haupt"></button>
+  </div>
+</section>
+<p id="fehler" role="alert" hidden></p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
