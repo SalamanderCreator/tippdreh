@@ -67,13 +67,16 @@ export function maschine({ env, hole = fetch, jetzt = () => Date.now() }) {
     }
     return j;
   }
+  async function angaben(a, v) {
+    const p = { media_type: 'REELS', video_url: await adresse(v.video_pfad), caption: v.caption, share_to_feed: String(a.art === 'reel') };
+    if (v.cover_pfad) p.cover_url = await adresse(v.cover_pfad);
+    if (a.art === 'test') p.trial_params = '{"graduation_strategy":"MANUAL"}';
+    return p;
+  }
   async function instagram(a, v) {
     const t = Date.parse(a.termin), n = jetzt();
     if (a.status === 'geplant') {
-      const p = { media_type: 'REELS', video_url: await adresse(v.video_pfad), caption: v.caption, share_to_feed: String(a.art === 'reel') };
-      if (v.cover_pfad) p.cover_url = await adresse(v.cover_pfad);
-      if (a.art === 'test') p.trial_params = '{"graduation_strategy":"MANUAL"}';
-      const { id } = await ig('POST', 'me/media', p);
+      const { id } = await ig('POST', 'me/media', await angaben(a, v));
       return setzen(a, { status: 'vorbereiten', container_id: id, naechster: iso(n + MIN), fehler: null });
     }
     if (a.status === 'vorbereiten') {
@@ -215,7 +218,15 @@ export function maschine({ env, hole = fetch, jetzt = () => Date.now() }) {
       }),
     };
   }
-  return { takt, schritt, erlaubt, pruefen };
+  // Generalprobe: Nimmt Instagram ein gespeichertes Video als Testreel an? Legt nur den unveröffentlichten Entwurf an, der
+  // nach 24 Stunden verfällt. Mit dessen Nummer aufgerufen, sagt es, ob die Verarbeitung geklappt hat. Veröffentlicht nie.
+  async function probe(was) {
+    if (/^\d+$/.test(was)) return await ig('GET', was, { fields: 'status_code,status' });
+    const v = (await db('GET', 'videos?video_pfad=not.is.null&weg=eq.false&order=angelegt.desc&limit=1'))[0];
+    if (!v) return { fehler: 'Kein Video im Speicher.' };
+    return { entwurf: (await ig('POST', 'me/media', await angaben({ art: 'test' }, v))).id };
+  }
+  return { takt, schritt, erlaubt, pruefen, probe };
 }
 
 if (globalThis.Deno?.serve) {
@@ -223,6 +234,7 @@ if (globalThis.Deno?.serve) {
     const m = maschine({ env: (k) => (Deno.env.get(k) || '').trim() });
     try {
       if (!await m.erlaubt(anfrage.headers.get('x-takt'))) return new Response('Nein', { status: 403 });
+      if (anfrage.headers.get('x-probe')) return Response.json(await m.probe(anfrage.headers.get('x-probe')).catch((e) => ({ fehler: String(e?.message || e).slice(0, 200) })));
       if (anfrage.headers.get('x-pruefen')) return Response.json(await m.pruefen());
       return Response.json({ erledigt: await m.takt() });
     } catch (e) { console.error(String(e?.message || e)); return new Response('Fehler', { status: 500 }); }

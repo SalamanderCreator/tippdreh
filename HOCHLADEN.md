@@ -34,3 +34,12 @@ Nach einer Änderung Schritt 1 und 2 mit dem neuen Inhalt wiederholen. Die Zugä
 ## Ausschalten
 
 Im SQL Editor: `select cron.unschedule('tippdreh-hochladen');`
+
+## Geplantes vom Laptop
+
+Das Programm übergibt geplante Instagram-Uploads (Testreels und Reels) von selbst hierher: Video, Titelbild, Text und Termin werden hochgeladen, danach darf der Laptop aus sein. Was übergeben ist und was am Laptop bleibt, steht im Kalender unter „Alle Uploads“. Dort lässt es sich auch abschalten.
+
+- Am Laptop bleibt, was in weniger als 45 Minuten online gehen soll, was zu groß für den Speicher ist und alles, solange noch kein Testreel ohne Laptop geklappt hat.
+- Klappt es hier nicht, übernimmt der Laptop, sobald das Programm wieder läuft.
+- Shorts brauchen das nicht: Sie liegen nach dem Hochladen mit Termin bei YouTube. Die Auswertung der Tests macht das Programm, dafür muss es nach den 48 Stunden einmal laufen.
+- Nach einer Änderung an `supabase/hochladen.sql` die Datei noch einmal ganz im SQL-Editor ausführen.

@@ -78,11 +78,11 @@ function karte(v, vergeben) {
 }
 async function laden() {
   try {
-    const [l, an] = await Promise.all([liste(), ansprueche()]);
+    const [alle, an] = await Promise.all([liste(), ansprueche()]), l = alle.filter((v) => !(v.quelle === 'auftrag' && v.weg));   // vom Laptop zurückgeholt oder erledigt
     vomLaptop = new Set(an.filter((x) => x.wer === 'laptop').map((x) => `${x.kennung} ${x.art}`));
     const vergeben = new Set(l.filter((v) => v.freigegeben_am && v.tipp_id).map((v) => v.tipp_id));
     $('reels').replaceChildren(...l.map((v) => karte(v, vergeben.has(v.tipp_id))));
-    $('stand').textContent = l.length ? 'Schau dir die Testreels an und gib die beste Variante frei. Von hier geht nur raus, was du freigibst.' : 'Noch nichts da. Fertige Videos vom Handy planst du beim Schneiden ein. Testreels vom Laptop erscheinen hier, sobald sie online sind und der Laptop sie abgelegt hat.';
+    $('stand').textContent = l.length ? 'Schau dir die Testreels an und gib die beste Variante frei. Von hier geht nur raus, was du freigibst. Am Laptop Eingeplantes steht auch hier und geht zum Termin von selbst online.' : 'Noch nichts da. Fertige Videos vom Handy planst du beim Schneiden ein. Testreels vom Laptop erscheinen hier, sobald sie online sind und der Laptop sie abgelegt hat.';
   } catch (e) { $('stand').textContent = e instanceof NichtEingerichtet ? 'Das Hochladen ist noch nicht eingerichtet.' : e.message; }
 }
 laden();

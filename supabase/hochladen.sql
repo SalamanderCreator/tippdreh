@@ -43,6 +43,7 @@ alter table tippdreh.videos add column if not exists hinweis text not null defau
 alter table tippdreh.videos add column if not exists shorts_tags text not null default '';
 alter table tippdreh.videos add column if not exists nur_reel boolean not null default false;      -- wird seit 24.12. nicht mehr gesetzt
 alter table tippdreh.videos add column if not exists groesse bigint;
+alter table tippdreh.videos add column if not exists auftrag text not null default '';      -- geplanter Upload des Programms am Laptop, den der Server übernimmt
 alter table tippdreh.videos add column if not exists weg boolean not null default false;    -- am Laptop erledigt oder verworfen
 create unique index if not exists videos_eine_freigabe on tippdreh.videos(user_id, tipp_id) where freigegeben_am is not null and tipp_id <> '';
 
@@ -151,6 +152,60 @@ begin
   return w;
 end $$;
 
+-- Laptop: einen am Laptop eingeplanten Instagram-Upload übergeben, damit er auch ohne Laptop rausgeht.
+-- Darf beliebig oft mit derselben id kommen. Antwort = Stand des Auftrags („entfallen“ = wurde schon zurückgeholt).
+create or replace function tippdreh.laptop_auftrag(p jsonb) returns text language plpgsql security definer set search_path = '' as $$
+declare u uuid := auth.uid(); v uuid := (p->>'id')::uuid; k text := coalesce(p->>'kennung', ''); a text := p->>'art'; t timestamptz := (p->>'termin')::timestamptz; w text; test boolean := a = 'test';
+begin
+  if u is null or not tippdreh.ist_besitzer() then raise exception 'Dieses Konto darf nichts hochladen.'; end if;
+  if v is null or k = '' or t is null or coalesce(p->>'auftrag', '') = '' or a is null or a not in ('test', 'reel') then raise exception 'Angaben zum Auftrag fehlen.'; end if;
+  if coalesce(p->>'video_pfad', '') not like u::text || '/%' or (p->>'cover_pfad') not like u::text || '/%' then raise exception 'Die Videodatei fehlt.'; end if;
+  perform pg_advisory_xact_lock(hashtext(u::text || (p->>'auftrag')));
+  if not exists (select 1 from tippdreh.videos where id = v) then
+    if exists (select 1 from tippdreh.videos x join tippdreh.uploads y on y.video_id = x.id where x.user_id = u and x.auftrag = p->>'auftrag' and y.art = a and y.status <> 'entfallen') then
+      raise exception 'Dieser Upload ist schon übergeben.'; end if;
+    if not test then
+      insert into tippdreh.anspruch(user_id, kennung, art, wer) values (u, k, 'reel', 'laptop') on conflict do nothing;
+      select wer into w from tippdreh.anspruch where user_id = u and kennung = k and art = 'reel';
+      if w <> 'laptop' then raise exception 'Dieses Reel ist schon am Handy freigegeben.'; end if;
+    end if;
+    -- Ein Testreel lässt sich danach am Handy freigeben. Ein normales Reel ist am Laptop schon freigegeben.
+    insert into tippdreh.videos(id, user_id, quelle, kennung, auftrag, tipp_id, titel, variante, beschreibung, laenge, video_pfad, cover_pfad, groesse, caption, shorts_titel, shorts_text, shorts_tags, freigegeben_am)
+      values (v, u, case when test then 'laptop' else 'auftrag' end, k, p->>'auftrag', case when test then 'laptop:' || k else '' end, coalesce(p->>'titel', ''), coalesce(p->>'variante', ''),
+              coalesce(p->>'beschreibung', ''), (p->>'laenge')::real, p->>'video_pfad', p->>'cover_pfad', (p->>'groesse')::bigint, coalesce(p->>'caption', ''), coalesce(p->>'shorts_titel', ''),
+              coalesce(p->>'shorts_text', ''), coalesce(p->>'shorts_tags', ''), case when test then null else now() end);
+    insert into tippdreh.uploads(user_id, video_id, art, termin, naechster) values (u, v, a, t, tippdreh.vorlauf(a, t));
+  end if;
+  select status into w from tippdreh.uploads where video_id = v and user_id = u and art = a;
+  return coalesce(w, 'entfallen');
+end $$;
+
+-- Laptop: Auftrag zurückholen. „entfallen“ = der Server veröffentlicht ihn sicher nicht mehr (auch wenn die Übergabe erst
+-- später ankommt), sonst der Stand („senden“/„fertig“ = zu spät). Räumt die Datei eines fertigen normalen Reels mit weg.
+create or replace function tippdreh.laptop_zurueck(video uuid, was text) returns text language plpgsql security definer set search_path = '' as $$
+declare u uuid := auth.uid(); s text; q text;
+begin
+  if u is null or not tippdreh.ist_besitzer() then raise exception 'Dieses Konto darf nichts hochladen.'; end if;
+  insert into tippdreh.videos(id, user_id, quelle, weg) values (video, u, 'auftrag', true) on conflict (id) do nothing;
+  select quelle into q from tippdreh.videos where id = video and user_id = u;
+  if not found then raise exception 'Diesen Auftrag gibt es nicht.'; end if;
+  update tippdreh.uploads set status = 'entfallen', naechster = null, container_id = null
+    where video_id = video and user_id = u and art = was and status in ('geplant', 'vorbereiten', 'bereit', 'fehler', 'pruefen');
+  select status into s from tippdreh.uploads where video_id = video and user_id = u and art = was;
+  s := coalesce(s, 'entfallen');
+  if s = 'entfallen' or (s = 'fertig' and q = 'auftrag') then update tippdreh.videos set weg = true, quelle = 'auftrag', tipp_id = '' where id = video; end if;
+  return s;
+end $$;
+
+-- Laptop: Termin eines übergebenen Auftrags ändern. false = zu spät, der Server ist schon dabei
+create or replace function tippdreh.laptop_termin(video uuid, was text, neu timestamptz) returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not tippdreh.ist_besitzer() then raise exception 'Dieses Konto darf nichts hochladen.'; end if;
+  update tippdreh.uploads set termin = neu, naechster = tippdreh.vorlauf(was, neu), status = 'geplant', container_id = null, versuche = 0, fehler = null
+    where video_id = video and user_id = auth.uid() and art = was and status in ('geplant', 'vorbereiten', 'bereit');
+  return found;
+end $$;
+
 -- Freigabe nach dem Test: normales Reel und/oder Short. Ohne diesen Schritt gibt es dafür keinen Auftrag.
 create or replace function tippdreh.freigeben(video uuid, reel_termin timestamptz, short_termin timestamptz, s_titel text default null) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -223,13 +278,16 @@ create or replace function tippdreh.auftrag_holen() returns setof tippdreh.uploa
 -- Nur die eigenen Funktionen: im selben Schema liegen auch welche vom Videoeditor (fern_…)
 revoke all on function tippdreh.ist_besitzer(), tippdreh.vorlauf(text, timestamptz), tippdreh.test_planen(jsonb), tippdreh.laptop_ablegen(jsonb),
   tippdreh.laptop_melden(text, jsonb, text[], boolean), tippdreh.laptop_anspruch(text, text), tippdreh.freigeben(uuid, timestamptz, timestamptz, text),
-  tippdreh.absagen(uuid), tippdreh.nochmal(uuid, timestamptz), tippdreh.ist_online(uuid), tippdreh.auftrag_holen() from public, anon, authenticated;
+  tippdreh.absagen(uuid), tippdreh.nochmal(uuid, timestamptz), tippdreh.ist_online(uuid), tippdreh.auftrag_holen(),
+  tippdreh.laptop_auftrag(jsonb), tippdreh.laptop_zurueck(uuid, text), tippdreh.laptop_termin(uuid, text, timestamptz) from public, anon, authenticated;
 grant execute on function tippdreh.ist_besitzer(), tippdreh.test_planen(jsonb), tippdreh.laptop_ablegen(jsonb),
   tippdreh.laptop_melden(text, jsonb, text[], boolean), tippdreh.laptop_anspruch(text, text), tippdreh.freigeben(uuid, timestamptz, timestamptz, text),
+  tippdreh.laptop_auftrag(jsonb), tippdreh.laptop_zurueck(uuid, text), tippdreh.laptop_termin(uuid, text, timestamptz),
   tippdreh.absagen(uuid), tippdreh.nochmal(uuid, timestamptz), tippdreh.ist_online(uuid) to authenticated;
 grant execute on function tippdreh.ist_besitzer(), tippdreh.vorlauf(text, timestamptz), tippdreh.test_planen(jsonb), tippdreh.laptop_ablegen(jsonb),
   tippdreh.laptop_melden(text, jsonb, text[], boolean), tippdreh.laptop_anspruch(text, text), tippdreh.freigeben(uuid, timestamptz, timestamptz, text),
-  tippdreh.absagen(uuid), tippdreh.nochmal(uuid, timestamptz), tippdreh.ist_online(uuid), tippdreh.auftrag_holen() to service_role;
+  tippdreh.absagen(uuid), tippdreh.nochmal(uuid, timestamptz), tippdreh.ist_online(uuid), tippdreh.auftrag_holen(),
+  tippdreh.laptop_auftrag(jsonb), tippdreh.laptop_zurueck(uuid, text), tippdreh.laptop_termin(uuid, text, timestamptz) to service_role;
 
 -- Zwischenspeicher für die Videos: nicht öffentlich, höchstens 50 MB je Datei (Grenze im Gratis-Tarif)
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
